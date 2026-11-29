@@ -23,13 +23,13 @@ Each (rank, thread) pair gets its own non-overlapping random stream (xoshiro256*
 results are reproducible, and `seq_mc` matches `hybrid_mc` with 1 process × 1 thread exactly.
 
 ```
-src/mc_common.h          RNG, trial kernels, Black-Scholes, work partitioning
-src/mc_cli.h             command-line options
-src/seq_mc.c             sequential baseline
-src/hybrid_mc.c          MPI + OpenMP version
-scripts/test.sh          correctness tests
-scripts/benchmark.sh     scaling experiments -> results/results.csv
-scripts/plot_results.py  graphs and tables   -> results/plots/
+project/src/mc_common.h          RNG, trial kernels, Black-Scholes, work partitioning
+project/src/mc_cli.h             command-line options
+project/src/seq_mc.c             sequential baseline
+project/src/hybrid_mc.c          MPI + OpenMP version
+project/scripts/test.sh          correctness tests
+project/scripts/benchmark.sh     scaling experiments -> project/results/results.csv
+project/scripts/plot_results.py  graphs and tables   -> project/results/plots/
 ```
 
 ## Setup
@@ -48,7 +48,7 @@ wsl -d Ubuntu
 cd "/mnt/d/Uni Work/Semester 7/PDC/Project/project"
 ```
 
-Build and test:
+Build and test (all commands below run from inside `project/`):
 
 ```bash
 make
