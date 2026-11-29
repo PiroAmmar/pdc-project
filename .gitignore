@@ -1,0 +1,32 @@
+# AI agent / editor tooling
+.agent/
+.agents/
+.claude/
+.cursor/
+.windsurf/
+.gemini/
+.codex/
+.aider*
+.continue/
+.copilot/
+.github/copilot-instructions.md
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+.vscode/
+.idea/
+
+# Build artifacts & outputs
+bin/
+results/
+__pycache__/
+*.o
+*.log
+
+# Submission archives
+*.zip
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

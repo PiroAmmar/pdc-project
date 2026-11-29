@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parallel Monte Carlo</title>
+<style>
+:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --ink: #16191f;
+  --muted: #5d6573;
+  --line: #e1e4ea;
+  --accent: #2f6fde;
+  --accent-soft: #e7effc;
+  --good: #1f8a4c;
+  --good-soft: #e3f4ea;
+  --bad: #c2362f;
+  --bad-soft: #fbe9e8;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111318;
+    --panel: #1a1d24;
+    --ink: #e8eaef;
+    --muted: #9aa2b1;
+    --line: #2b303a;
+    --accent: #6b9cf0;
+    --accent-soft: #1f2a40;
+    --good: #4cc483;
+    --good-soft: #17301f;
+    --bad: #f07b73;
+    --bad-soft: #3a1d1b;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header { padding: 48px 0 28px; border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { margin: 0 0 6px; font-size: clamp(26px, 4vw, 38px); letter-spacing: -0.02em; line-height: 1.15; }
+header p { margin: 0; color: var(--muted); }
+nav { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 20px; font-size: 14px; }
+nav a { color: var(--accent); text-decoration: none; font-weight: 600; }
+section { padding: 44px 0 8px; }
+h2 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.01em; }
+.lead { color: var(--muted); margin: 0 0 22px; max-width: 760px; }
+.grid { display: grid; gap: 16px; }
+.g3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; min-width: 0; }
+.card h3 { margin: 0 0 8px; font-size: 17px; }
+.card p { margin: 0 0 10px; }
+.card p:last-child { margin-bottom: 0; }
+.tag { display: inline-block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); margin-bottom: 6px; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+code, .mono { font-family: var(--mono); font-size: 0.9em; }
+.formula { font-family: var(--mono); background: var(--accent-soft); border-radius: 8px; padding: 8px 12px; margin: 10px 0; font-size: 14px; overflow-x: auto; white-space: nowrap; }
+canvas { width: 100%; height: auto; display: block; border-radius: 8px; background: var(--bg); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin: 14px 0; }
+.stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.stat span { display: block; font-size: 12px; color: var(--muted); }
+.stat b { font-family: var(--mono); font-size: 15px; font-weight: 600; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+button {
+  font: inherit; font-size: 15px; font-weight: 600;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+  padding: 9px 16px; border-radius: 8px; cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 8px 14px; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+label.ctl { display: block; margin-bottom: 16px; }
+label.ctl > span { display: flex; justify-content: space-between; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+label.ctl > span em { font-style: normal; font-family: var(--mono); color: var(--accent); }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+select { font: inherit; width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+.note { font-size: 13px; border-radius: 8px; padding: 8px 10px; margin: 0 0 14px; }
+.note.warn { background: var(--bad-soft); color: var(--bad); }
+.note.info { background: var(--accent-soft); color: var(--ink); }
+.split { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.split .box { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; background: var(--bg); font-size: 14px; }
+.split .arrow { color: var(--muted); font-size: 18px; line-height: 1; }
+.ranks { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; width: 100%; }
+.rank { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 120px; background: var(--panel); font-size: 13px; }
+.rank b { display: block; font-size: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; margin-top: 6px; }
+.chip { width: 14px; height: 14px; border-radius: 3px; }
+.status { min-height: 24px; font-size: 14px; margin: 14px 0 4px; }
+.status.err { color: var(--bad); white-space: pre-wrap; font-family: var(--mono); font-size: 13px; }
+.cmd { font-family: var(--mono); font-size: 13px; color: var(--muted); overflow-x: auto; white-space: nowrap; padding: 6px 0; }
+.result h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.result .big { font-family: var(--mono); font-size: 28px; font-weight: 600; margin: 4px 0 12px; overflow-wrap: anywhere; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 14px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-family: var(--mono); text-align: right; }
+.badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.badge.good { background: var(--good-soft); color: var(--good); }
+.badge.bad { background: var(--bad-soft); color: var(--bad); }
+.speed { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--good-soft); color: var(--good); font-weight: 600; font-size: 15px; }
+.bars { display: flex; flex-direction: column; gap: 8px; }
+.bar { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: center; font-size: 14px; }
+.bar .lbl { font-family: var(--mono); text-align: right; }
+.bar .track { background: var(--bg); border-radius: 6px; overflow: hidden; }
+.bar .fill { background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; padding: 4px 8px; white-space: nowrap; min-width: fit-content; border-radius: 6px; }
+.bar .fill.seq { background: var(--muted); }
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+th { color: var(--muted); font-weight: 600; font-size: 13px; }
+td { font-family: var(--mono); }
+.empty { color: var(--muted); font-size: 14px; padding: 10px 0; }
+footer { padding: 36px 0 48px; color: var(--muted); font-size: 13px; }
+@media (max-width: 600px) {
+  header { padding-top: 32px; }
+  .bar { grid-template-columns: 64px 1fr; }
+  .result .big { font-size: 22px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>Parallel Monte Carlo Simulation</h1>
+    <p>Estimating π and pricing a stock option with hybrid MPI + OpenMP</p>
+    <p class="small" style="margin-top:6px">Syed Ammar Ali (23K-0740) · Muhammad Sarim Khan Ghouri (23K-0720) · Areeb ur Rehman (23K-0682) · PDC, FAST</p>
+    <nav>
+      <a href="#goal">Goal</a>
+      <a href="#how">How estimation works</a>
+      <a href="#demo">Live demo</a>
+      <a href="#history">Results</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section id="goal">
+  <h2>What we are trying to achieve</h2>
+  <p class="lead">Monte Carlo simulation answers a question by running millions of random experiments and averaging them. It is simple and widely used in science and finance, but it is slow: to get one more correct digit you need 100 times more trials. Our goal is to get the same answer much faster by spreading the trials over many CPU cores.</p>
+  <div class="grid g3">
+    <div class="card">
+      <div class="tag">The problem</div>
+      <h3>Accuracy is expensive</h3>
+      <p>The error shrinks only as 1/√N. Billions of trials take tens of seconds on one core, and the more accurate the answer has to be, the worse it gets.</p>
+    </div>
+    <div class="card">
+      <div class="tag">Our approach</div>
+      <h3>Two levels of parallelism</h3>
+      <p><b>MPI</b> splits the trials between processes (which could run on different machines). <b>OpenMP</b> splits each process's share between threads. One final <code>MPI_Reduce</code> adds up the results.</p>
+    </div>
+    <div class="card">
+      <div class="tag">What we measure</div>
+      <h3>Same answer, less time</h3>
+      <p>We check every result against the exact value (π and the Black-Scholes formula), and measure <b>speedup</b> and <b>efficiency</b> as we add processes and threads.</p>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <h2>How the estimation works</h2>
+  <p class="lead">Each trial is independent, so workers never have to talk to each other until the very end. That is what makes this problem a good fit for parallel computing.</p>
+  <div class="grid g2">
+    <div class="card">
+      <div class="tag">Simulation 1</div>
+      <h3>Estimating π by throwing darts</h3>
+      <p class="small">Throw random points into a 1×1 square. The quarter circle covers π/4 of the square, so the fraction of points that land inside it gives π.</p>
+      <div class="formula">π ≈ 4 × (points inside) / (total points)</div>
+      <canvas id="piCanvas" width="400" height="400" aria-label="Random points in a unit square with a quarter circle"></canvas>
+      <div class="stats">
+        <div class="stat"><span>points</span><b id="piN">0</b></div>
+        <div class="stat"><span>inside</span><b id="piH">0</b></div>
+        <div class="stat"><span>estimate</span><b id="piE">–</b></div>
+        <div class="stat"><span>error</span><b id="piErr">–</b></div>
+      </div>
+      <p class="small muted" id="piLegend"></p>
+      <div class="row">
+        <button class="primary" id="piGo">Throw darts</button>
+        <button id="piReset">Reset</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="tag">Simulation 2</div>
+      <h3>Pricing a stock option</h3>
+      <p class="small">A call option lets you buy a stock for 100 in one year. We simulate many possible futures of the stock price. In each one the payoff is <code>max(price − 100, 0)</code>, and the fair price today is the average payoff.</p>
+      <div class="formula">price ≈ e<sup>−rT</sup> × average of max(S<sub>T</sub> − K, 0)</div>
+      <canvas id="optCanvas" width="400" height="300" aria-label="Simulated stock price paths"></canvas>
+      <div class="stats">
+        <div class="stat"><span>paths</span><b id="optN">0</b></div>
+        <div class="stat"><span>end above 100</span><b id="optItm">–</b></div>
+        <div class="stat"><span>estimate</span><b id="optE">–</b></div>
+        <div class="stat"><span>exact</span><b>10.4506</b></div>
+      </div>
+      <p class="small muted">Highlighted paths end above the strike (dashed line) and pay out. With only a few dozen paths the estimate jumps around; with billions it matches the exact Black-Scholes value.</p>
+      <div class="row">
+        <button class="primary" id="optGo">Simulate paths</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="demo">
+  <h2>Live demo</h2>
+  <p class="lead">This runs the real C programs on this machine. Run the sequential version once, then try different numbers of processes and threads and compare the time.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Settings</h3>
+      <label class="ctl"><span>Simulation</span></label>
+      <div class="seg" role="group" aria-label="Simulation" id="modeSeg" style="margin:-8px 0 16px">
+        <button data-mode="pi" aria-pressed="true">π</button>
+        <button data-mode="option" aria-pressed="false">Option</button>
+        <button data-mode="both" aria-pressed="false">Both</button>
+      </div>
+      <label class="ctl"><span>Number of trials <em id="nLbl"></em></span>
+        <select id="nSel">
+          <option value="1e7">10 million</option>
+          <option value="1e8">100 million</option>
+          <option value="5e8">500 million</option>
+          <option value="1e9" selected>1 billion</option>
+          <option value="2e9">2 billion</option>
+          <option value="5e9">5 billion</option>
+        </select>
+      </label>
+      <label class="ctl"><span>MPI processes (P) <em id="pLbl"></em></span>
+        <input type="range" id="pIn" min="1" max="8" value="2">
+      </label>
+      <label class="ctl"><span>OpenMP threads per process (T) <em id="tLbl"></em></span>
+        <input type="range" id="tIn" min="1" max="16" value="2">
+      </label>
+      <p class="note info" id="workersNote"></p>
+      <div class="row">
+        <button id="runSeq">Run sequential</button>
+        <button class="primary" id="runPar">Run parallel</button>
+        <button id="runBoth">Run both and compare</button>
+      </div>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+      <div class="cmd" id="cmd"></div>
+    </div>
+
+    <div class="card">
+      <h3>How this run is split</h3>
+      <div class="split" id="split"></div>
+    </div>
+  </div>
+  <div class="grid g2" id="results" style="margin-top:16px"></div>
+</section>
+
+<section id="history">
+  <h2>Results so far</h2>
+  <p class="lead">Every run you make is recorded here. The bars compare the time taken for the most recent simulation and trial count.</p>
+  <div class="card">
+    <h3 id="chartTitle">Time per configuration</h3>
+    <div class="bars" id="bars"><div class="empty">No runs yet.</div></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h3 style="margin:0">All runs</h3>
+      <button id="clearHist">Clear</button>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Config</th><th>Simulation</th><th>Trials</th><th>Workers</th><th>Time (s)</th><th>Estimate</th><th>Error</th><th>Speedup</th><th>Efficiency</th></tr></thead>
+        <tbody id="histBody"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap" id="machine">Connecting to the simulation server…</div>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const S = { mode: "pi", n: 1e9, p: 2, t: 2, cores: 0, busy: false, seq: {}, history: [] };
+const PI = Math.PI;
+const NS_PER_TRIAL = { pi: 3.1e-9, option: 23e-9 };
+
+const fmt = n => Number(n).toLocaleString("en-US");
+const words = n => n >= 1e9 ? +(n / 1e9).toFixed(2) + " billion" : n >= 1e6 ? +(n / 1e6).toFixed(2) + " million" : fmt(n);
+const workerColor = (i, w) => `hsl(${Math.round((i * 360) / Math.max(w, 1)) % 360} 70% 52%)`;
+const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+function gauss() {
+  let u = 0;
+  while (u === 0) u = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * PI * Math.random());
+}
+
+function setupCanvas(c) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.width, h = c.height;
+  c.width = w * dpr; c.height = h * dpr;
+  c.dataset.w = w; c.dataset.h = h;
+  const ctx = c.getContext("2d");
+  ctx.scale(dpr, dpr);
+  return ctx;
+}
+
+const piCtx = setupCanvas($("piCanvas"));
+const pi = { n: 0, h: 0, raf: 0 };
+const PI_MAX = 30000;
+
+function piFrame() {
+  const size = +$("piCanvas").dataset.w, pad = 10, side = size - 2 * pad;
+  piCtx.clearRect(0, 0, size, size);
+  piCtx.strokeStyle = cssVar("--line");
+  piCtx.lineWidth = 1.5;
+  piCtx.strokeRect(pad, pad, side, side);
+  piCtx.beginPath();
+  piCtx.arc(pad, pad + side, side, -PI / 2, 0);
+  piCtx.strokeStyle = cssVar("--ink");
+  piCtx.stroke();
+}
+
+function piReset() {
+  cancelAnimationFrame(pi.raf);
+  pi.n = 0; pi.h = 0; pi.raf = 0;
+  piFrame();
+  piStats();
+  $("piGo").textContent = "Throw darts";
+}
+
+function piStats() {
+  $("piN").textContent = fmt(pi.n);
+  $("piH").textContent = fmt(pi.h);
+  if (pi.n) {
+    const est = 4 * pi.h / pi.n;
+    $("piE").textContent = est.toFixed(5);
+    $("piErr").textContent = Math.abs(est - PI).toFixed(5);
+  } else {
+    $("piE").textContent = "–";
+    $("piErr").textContent = "–";
+  }
+}
+
+function piStep() {
+  const size = +$("piCanvas").dataset.w, pad = 10, side = size - 2 * pad;
+  const w = S.p * S.t;
+  const outside = cssVar("--muted");
+  for (let k = 0; k < 200 && pi.n < PI_MAX; k++) {
+    const x = Math.random(), y = Math.random();
+    const inside = x * x + y * y <= 1;
+    piCtx.globalAlpha = inside ? 0.85 : 0.35;
+    piCtx.fillStyle = inside ? workerColor(pi.n % w, w) : outside;
+    piCtx.fillRect(pad + x * side - 1, pad + (1 - y) * side - 1, 2.2, 2.2);
+    pi.n++;
+    if (inside) pi.h++;
+  }
+  piCtx.globalAlpha = 1;
+  piStats();
+  if (pi.n < PI_MAX) pi.raf = requestAnimationFrame(piStep);
+  else { pi.raf = 0; $("piGo").textContent = "Throw darts"; }
+}
+
+$("piGo").onclick = () => {
+  if (pi.raf) { cancelAnimationFrame(pi.raf); pi.raf = 0; $("piGo").textContent = "Throw darts"; return; }
+  if (pi.n >= PI_MAX) piReset();
+  $("piGo").textContent = "Pause";
+  pi.raf = requestAnimationFrame(piStep);
+};
+$("piReset").onclick = piReset;
+
+const optCtx = setupCanvas($("optCanvas"));
+
+function drawPaths() {
+  const c = $("optCanvas"), W = +c.dataset.w, H = +c.dataset.h;
+  const S0 = 100, K = 100, r = 0.05, sig = 0.2, T = 1, steps = 60, count = 60;
+  const lo = 50, hi = 180, padL = 34, padB = 18, padT = 8;
+  const X = i => padL + (i / steps) * (W - padL - 6);
+  const Y = v => padT + (1 - (Math.min(Math.max(v, lo), hi) - lo) / (hi - lo)) * (H - padT - padB);
+  optCtx.clearRect(0, 0, W, H);
+  optCtx.font = "11px system-ui";
+  optCtx.fillStyle = cssVar("--muted");
+  [60, 100, 140, 180].forEach(v => optCtx.fillText(v, 4, Y(v) + 4));
+  optCtx.fillText("today", padL, H - 4);
+  optCtx.fillText("1 year", W - 40, H - 4);
+
+  const dt = T / steps, drift = (r - 0.5 * sig * sig) * dt, vol = sig * Math.sqrt(dt);
+  let itm = 0, sum = 0;
+  const paths = [];
+  for (let p = 0; p < count; p++) {
+    const pts = [S0];
+    let s = S0;
+    for (let i = 0; i < steps; i++) { s *= Math.exp(drift + vol * gauss()); pts.push(s); }
+    paths.push(pts);
+    const pay = Math.max(s - K, 0);
+    if (pay > 0) itm++;
+    sum += pay;
+  }
+  const accent = cssVar("--good"), dull = cssVar("--muted");
+  paths.sort((a, b) => (a[steps] > K) - (b[steps] > K));
+  for (const pts of paths) {
+    const up = pts[steps] > K;
+    optCtx.strokeStyle = up ? accent : dull;
+    optCtx.globalAlpha = up ? 0.8 : 0.3;
+    optCtx.lineWidth = up ? 1.4 : 1;
+    optCtx.beginPath();
+    pts.forEach((v, i) => i ? optCtx.lineTo(X(i), Y(v)) : optCtx.moveTo(X(i), Y(v)));
+    optCtx.stroke();
+  }
+  optCtx.globalAlpha = 1;
+  optCtx.setLineDash([5, 4]);
+  optCtx.strokeStyle = cssVar("--ink");
+  optCtx.lineWidth = 1.2;
+  optCtx.beginPath(); optCtx.moveTo(padL, Y(K)); optCtx.lineTo(W - 6, Y(K)); optCtx.stroke();
+  optCtx.setLineDash([]);
+  optCtx.fillStyle = cssVar("--ink");
+  optCtx.fillText("strike 100", W - 70, Y(K) - 5);
+
+  $("optN").textContent = count;
+  $("optItm").textContent = itm + " / " + count;
+  $("optE").textContent = (Math.exp(-r * T) * sum / count).toFixed(4);
+}
+$("optGo").onclick = drawPaths;
+
+function renderSplit() {
+  const { n, p, t } = S;
+  const w = p * t;
+  const base = Math.floor(n / p), rem = n % p;
+  let html = `<div class="box"><b>N = ${fmt(n)}</b> trials</div><div class="arrow">↓ split between ${p} MPI process${p > 1 ? "es" : ""}</div><div class="ranks">`;
+  const shown = Math.min(p, 8);
+  for (let r = 0; r < shown; r++) {
+    const cnt = base + (r < rem ? 1 : 0);
+    let chips = "";
+    for (let j = 0; j < t; j++) chips += `<span class="chip" style="background:${workerColor(r * t + j, w)}" title="rank ${r}, thread ${j}"></span>`;
+    html += `<div class="rank"><b>Process ${r}</b>${words(cnt)} trials<div class="chips">${chips}</div><span class="muted">${t} thread${t > 1 ? "s" : ""}, ${words(Math.round(cnt / t))} each</span></div>`;
+  }
+  html += `</div><div class="arrow">↓ each thread counts its own results</div>`;
+  html += `<div class="box"><b>MPI_Reduce</b>: add up all partial sums</div><div class="arrow">↓</div>`;
+  html += `<div class="box">Process 0 prints the final estimate</div>`;
+  $("split").innerHTML = html;
+}
+
+function seqEstimate() {
+  const modes = S.mode === "both" ? ["pi", "option"] : [S.mode];
+  return modes.reduce((a, m) => a + NS_PER_TRIAL[m] * S.n, 0);
+}
+
+function updateControls() {
+  $("pLbl").textContent = S.p;
+  $("tLbl").textContent = S.t;
+  $("nLbl").textContent = fmt(S.n);
+  const w = S.p * S.t;
+  const note = $("workersNote");
+  const sec = seqEstimate();
+  let txt = `<b>${S.p} × ${S.t} = ${w} worker${w > 1 ? "s" : ""}.</b> `;
+  if (S.cores && w > S.cores) {
+    note.className = "note warn";
+    txt += `That is more than the ${S.cores} hardware threads on this machine, so workers will compete for cores and it may get slower.`;
+  } else {
+    note.className = "note info";
+    txt += `Sequential run takes roughly ${sec < 1 ? sec.toFixed(1) : Math.round(sec)} s at this size.`;
+  }
+  note.innerHTML = txt;
+  renderSplit();
+  if (!pi.raf && pi.n === 0) piFrame();
+}
+
+document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => {
+  S.mode = b.dataset.mode;
+  document.querySelectorAll("#modeSeg button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  updateControls();
+});
+$("nSel").onchange = e => { S.n = +e.target.value; updateControls(); };
+$("pIn").oninput = e => { S.p = +e.target.value; updateControls(); };
+$("tIn").oninput = e => { S.t = +e.target.value; updateControls(); };
+
+let timer = 0;
+function setBusy(on, label) {
+  S.busy = on;
+  ["runSeq", "runPar", "runBoth"].forEach(id => $(id).disabled = on);
+  clearInterval(timer);
+  const st = $("status");
+  st.className = "status";
+  if (on) {
+    const t0 = performance.now();
+    const tick = () => st.textContent = `${label}… ${((performance.now() - t0) / 1000).toFixed(1)} s`;
+    tick();
+    timer = setInterval(tick, 100);
+  }
+}
+
+async function run(kind) {
+  const body = { kind, mode: S.mode, n: S.n, p: kind === "seq" ? 1 : S.p, t: kind === "seq" ? 1 : S.t };
+  const res = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({ error: "bad response from server" }));
+  if (data.command) $("cmd").textContent = "$ " + data.command;
+  if (!res.ok) throw new Error(data.error || "run failed");
+  return data.rows;
+}
+
+function record(rows) {
+  for (const r of rows) {
+    const key = r.mode + "|" + r.trials;
+    const workers = r.procs * r.threads;
+    const entry = { ...r, workers, label: r.program === "seq" ? "sequential" : `${r.procs} × ${r.threads}` };
+    if (r.program === "seq") S.seq[key] = r.time_s;
+    const ts = S.seq[key];
+    if (ts) {
+      entry.speedup = ts / r.time_s;
+      entry.eff = entry.speedup / workers;
+    }
+    S.history.push(entry);
+  }
+  S.history.forEach(e => {
+    const ts = S.seq[e.mode + "|" + e.trials];
+    if (ts && e.speedup === undefined) { e.speedup = ts / e.time_s; e.eff = e.speedup / e.workers; }
+  });
+}
+
+function resultCard(e) {
+  const isPi = e.mode === "pi";
+  const z = e.std_error > 0 ? e.abs_error / e.std_error : 0;
+  const ok = z <= 4;
+  let speed = "";
+  if (e.program === "hybrid" && e.speedup) {
+    speed = `<div class="speed">${e.speedup.toFixed(2)}× faster than sequential · efficiency ${(e.eff * 100).toFixed(0)}%</div>`;
+  } else if (e.program === "hybrid") {
+    speed = `<p class="small muted" style="margin-top:12px">Run the sequential version with the same settings to see the speedup.</p>`;
+  }
+  return `<div class="card result">
+    <h3><span>${isPi ? "π estimate" : "Option price"}</span><span class="muted small">${e.label} · ${words(e.trials)} trials</span></h3>
+    <div class="big">${e.estimate.toFixed(isPi ? 10 : 6)}</div>
+    <dl class="kv">
+      <dt>${isPi ? "true value of π" : "exact (Black-Scholes)"}</dt><dd>${e.reference.toFixed(isPi ? 10 : 6)}</dd>
+      <dt>error</dt><dd>${e.abs_error.toExponential(2)}</dd>
+      <dt>expected error (std. error)</dt><dd>${e.std_error.toExponential(2)}</dd>
+      <dt>accuracy check</dt><dd><span class="badge ${ok ? "good" : "bad"}">${ok ? "within" : "outside"} ${z.toFixed(1)} std. errors</span></dd>
+      <dt>time</dt><dd><b>${e.time_s.toFixed(3)} s</b></dd>
+    </dl>${speed}
+  </div>`;
+}
+
+function renderResults(entries) {
+  $("results").innerHTML = entries.map(resultCard).join("");
+}
+
+function renderHistory() {
+  const body = $("histBody");
+  if (!S.history.length) {
+    body.innerHTML = `<tr><td colspan="9" class="empty" style="text-align:left">No runs yet.</td></tr>`;
+    $("bars").innerHTML = `<div class="empty">No runs yet.</div>`;
+    $("chartTitle").textContent = "Time per configuration";
+    return;
+  }
+  body.innerHTML = S.history.slice().reverse().map(e => `<tr>
+    <td>${e.label}</td><td>${e.mode === "pi" ? "π" : "option"}</td><td>${words(e.trials)}</td><td>${e.workers}</td>
+    <td>${e.time_s.toFixed(3)}</td><td>${e.estimate.toFixed(e.mode === "pi" ? 6 : 4)}</td><td>${e.abs_error.toExponential(1)}</td>
+    <td>${e.speedup ? e.speedup.toFixed(2) + "×" : "–"}</td><td>${e.eff ? (e.eff * 100).toFixed(0) + "%" : "–"}</td></tr>`).join("");
+
+  const last = S.history[S.history.length - 1];
+  const best = {};
+  S.history.filter(e => e.mode === last.mode && e.trials === last.trials)
+    .forEach(e => { if (!best[e.label] || e.time_s < best[e.label].time_s) best[e.label] = e; });
+  const list = Object.values(best).sort((a, b) => b.time_s - a.time_s);
+  const max = Math.max(...list.map(e => e.time_s));
+  $("chartTitle").textContent = `Time per configuration: ${last.mode === "pi" ? "π" : "option"}, ${words(last.trials)} trials (shorter is better)`;
+  $("bars").innerHTML = list.map(e => `<div class="bar">
+    <span class="lbl">${e.program === "seq" ? "seq" : e.label}</span>
+    <div class="track"><div class="fill ${e.program === "seq" ? "seq" : ""}" style="width:${Math.max(4, (e.time_s / max) * 100)}%">${e.time_s.toFixed(2)} s${e.speedup && e.program !== "seq" ? " · " + e.speedup.toFixed(1) + "×" : ""}</div></div>
+  </div>`).join("");
+}
+
+async function go(kinds) {
+  if (S.busy) return;
+  const shown = [];
+  try {
+    for (const kind of kinds) {
+      setBusy(true, kind === "seq" ? "Running sequential" : `Running parallel (${S.p} × ${S.t})`);
+      const rows = await run(kind);
+      const before = S.history.length;
+      record(rows);
+      shown.push(...S.history.slice(before));
+      renderResults(shown.filter(e => e.program === "hybrid").length ? shown.filter(e => e.program === "hybrid") : shown);
+      renderHistory();
+    }
+    setBusy(false);
+    $("status").textContent = "Done.";
+  } catch (err) {
+    setBusy(false);
+    $("status").className = "status err";
+    $("status").textContent = err.message;
+  }
+}
+
+$("runSeq").onclick = () => go(["seq"]);
+$("runPar").onclick = () => go(["hybrid"]);
+$("runBoth").onclick = () => {
+  const modes = S.mode === "both" ? ["pi", "option"] : [S.mode];
+  const cached = modes.every(m => S.seq[m + "|" + S.n] !== undefined);
+  go(cached ? ["hybrid"] : ["seq", "hybrid"]);
+};
+$("clearHist").onclick = () => { S.history = []; S.seq = {}; renderHistory(); $("results").innerHTML = ""; };
+
+async function init() {
+  try {
+    const info = await (await fetch("/api/info")).json();
+    S.cores = info.cores;
+    $("tIn").max = Math.max(info.cores, 2);
+    $("machine").textContent = `Running on ${info.cpu} · ${info.cores} hardware threads` + (info.built ? "" : " · binaries not built, run make first");
+  } catch {
+    $("machine").textContent = "Simulation server not reachable. Start it with: make demo";
+  }
+  updateControls();
+  piReset();
+  drawPaths();
+  renderHistory();
+}
+init();
+</script>
+</body>
+</html>
