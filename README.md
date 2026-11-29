@@ -41,11 +41,17 @@ sudo apt update
 sudo apt install build-essential openmpi-bin libopenmpi-dev python3-pandas python3-matplotlib
 ```
 
-From Windows:
+On Windows, open a WSL shell first:
 
 ```bash
 wsl -d Ubuntu
-cd "/mnt/d/Uni Work/Semester 7/PDC/Project/project"
+```
+
+Clone the repository and enter the project folder:
+
+```bash
+git clone https://github.com/PiroAmmar/pdc-project.git
+cd pdc-project/project
 ```
 
 Build and test (all commands below run from inside `project/`):
